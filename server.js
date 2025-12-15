@@ -2,9 +2,7 @@ import express from "express";
 import crypto from "crypto";
 const app = express();
 const port = 80;
-// for parsing application/json
 app.use(express.json());
-// for parsing application/x-www-form-urlencoded
 app.use(express.urlencoded({ extended: true }));
 let clients = [];
 let driversData = [];
@@ -12,11 +10,12 @@ app.get("/", (req, res) => {
     res.json({ clients: clients.length });
 });
 function sendEventsToDriver(driver_id, payload) {
-    clients.forEach((client) => {
-        if (client.driver_id === driver_id) {
+    const eventTime = new Date(payload.data.timestamp).getTime();
+    for (const client of clients) {
+        if (client.driver_id === driver_id && eventTime >= client.sinceTime) {
             client.response.write(`data: ${JSON.stringify(payload)}\n\n`);
         }
-    });
+    }
 }
 app.post("/event", (req, res) => {
     const payload = req.body;
@@ -30,7 +29,13 @@ app.post("/event", (req, res) => {
  */
 app.get("/event/:driver_id", (req, res) => {
     const { driver_id } = req.params;
-    const { since } = req.query;
+    const since = req.query.since;
+    const sinceTime = since ? new Date(since).getTime() : 0;
+    if (!driver_id) {
+        return res.status(400).json({
+            error: "driver_id is required",
+        });
+    }
     // Set headers to keep the connection alive and tell the client we're sending event-stream data
     res.set({
         "Content-Type": "text/event-stream",
@@ -45,6 +50,7 @@ app.get("/event/:driver_id", (req, res) => {
         id: clientId,
         driver_id,
         response: res,
+        sinceTime,
     });
     req.on("close", () => {
         console.log(`${clientId} Connection closed`);
@@ -53,6 +59,6 @@ app.get("/event/:driver_id", (req, res) => {
     });
 });
 app.listen(port, () => {
-    console.log(`SSE server listening on port ${port}`);
+    console.log(`Server Sent Event (SSE) service listening on port ${port}`);
 });
 //# sourceMappingURL=server.js.map
